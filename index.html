@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Space Survivor - JS Game</title>
+    <style>
+        body { margin: 0; padding: 0; overflow: hidden; background: #050505; font-family: 'Segoe UI', sans-serif; color: white; }
+        canvas { display: block; touch-action: none; }
+        
+        #ui {
+            position: absolute; top: 10px; left: 10px; pointer-events: none;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
+        }
+
+        #menu {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            text-align: center; background: rgba(0, 0, 0, 0.8); padding: 30px;
+            border-radius: 15px; border: 2px solid #00ff00;
+        }
+
+        .btn-start {
+            background: #00ff00; border: none; padding: 15px 30px;
+            font-size: 20px; font-weight: bold; border-radius: 50px;
+            cursor: pointer; transition: 0.3s;
+        }
+        .btn-start:active { transform: scale(0.9); }
+    </style>
+</head>
+<body>
+
+    <div id="ui">
+        <h2 id="score">Score: 0</h2>
+    </div>
+
+    <div id="menu">
+        <h1>SPACE SURVIVOR</h1>
+        <p>Arraste para mover e sobreviver!</p>
+        <button class="btn-start" onclick="startGame()">JOGAR</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreElement = document.getElementById('score');
+        const menu = document.getElementById('menu');
+
+        let score = 0;
+        let gameActive = false;
+        let enemies = [];
+        let particles = [];
+        let animationId;
+
+        const player = {
+            x: 0,
+            y: 0,
+            size: 25,
+            color: '#00ff00',
+            targetX: 0,
+            targetY: 0
+        };
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            player.x = canvas.width / 2;
+            player.y = canvas.height / 2;
+        }
+
+        window.addEventListener('resize', resize);
+        resize();
+
+        // Controles (Mouse e Touch)
+        function updateTarget(e) {
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            player.targetX = clientX;
+            player.targetY = clientY;
+        }
+
+        canvas.addEventListener('mousemove', updateTarget);
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            updateTarget(e);
+        }, { passive: false });
+
+        class Enemy {
+            constructor() {
+                this.size = Math.random() * 30 + 10;
+                if (Math.random() > 0.5) {
+                    this.x = Math.random() > 0.5 ? -this.size : canvas.width + this.size;
+                    this.y = Math.random() * canvas.height;
+                } else {
+                    this.x = Math.random() * canvas.width;
+                    this.y = Math.random() > 0.5 ? -this.size : canvas.height + this.size;
+                }
+                
+                const angle = Math.atan2(player.y - this.y, player.x - this.x);
+                this.speed = Math.random() * 2 + 2 + (score / 500);
+                this.vx = Math.cos(angle) * this.speed;
+                this.vy = Math.sin(angle) * this.speed;
+            }
+
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+            }
+
+            draw() {
+                ctx.fillStyle = '#ff4444';
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        function spawnEnemy() {
+            if (gameActive) {
+                enemies.push(new Enemy());
+                setTimeout(spawnEnemy, Math.max(200, 1000 - score / 10));
+            }
+        }
+
+        function startGame() {
+            score = 0;
+            enemies = [];
+            gameActive = true;
+            menu.style.display = 'none';
+            scoreElement.innerText = "Score: 0";
+            spawnEnemy();
+            animate();
+        }
+
+        function gameOver() {
+            gameActive = false;
+            cancelAnimationFrame(animationId);
+            menu.style.display = 'block';
+            menu.innerHTML = `<h1>GAME OVER</h1><p>Pontos: ${Math.floor(score)}</p><button class="btn-start" onclick="startGame()">REPETIR</button>`;
+        }
+
+        function animate() {
+            if (!gameActive) return;
+            animationId = requestAnimationFrame(animate);
+            
+            // Fundo com rastro (efeito motion blur)
+            ctx.fillStyle = 'rgba(5, 5, 5, 0.2)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Suavização do movimento do player
+            player.x += (player.targetX - player.x) * 0.15;
+            player.y += (player.targetY - player.y) * 0.15;
+
+            // Desenhar Player (Nave)
+            ctx.fillStyle = player.color;
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = player.color;
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, player.size, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            // Atualizar e desenhar inimigos
+            enemies.forEach((enemy, index) => {
+                enemy.update();
+                enemy.draw();
+
+                // Colisão
+                const dist = Math.hypot(player.x - enemy.x, player.y - enemy.y);
+                if (dist < player.size + enemy.size) {
+                    gameOver();
+                }
+
+                // Remover inimigos fora da tela
+                if (enemy.x < -100 || enemy.x > canvas.width + 100 || enemy.y < -100 || enemy.y > canvas.height + 100) {
+                    enemies.splice(index, 1);
+                }
+            });
+
+            score += 0.1;
+            scoreElement.innerText = `Score: ${Math.floor(score)}`;
+        }
+    </script>
+</body>
+</html>
